@@ -15,27 +15,31 @@ wait-ministack:
 		sleep 5; \
 	done
 
-# Inicializa os providers do Terraform
+# Inicializa os providers do Terraform (via container — não requer terraform local)
 tf-init:
-	@echo "[make] Inicializando Terraform..."
-	terraform -chdir=$(TF_DIR) init
+	@echo "[make] Inicializando Terraform (via Docker)..."
+	docker run --rm -v $(PWD)/$(TF_DIR):/infra -w /infra hashicorp/terraform:latest init
 
-# Provisiona os recursos no Ministack via Terraform
+# Provisiona os recursos no Ministack via Terraform (via container)
 tf-apply:
-	@echo "[make] Provisionando recursos via Terraform..."
-	TF_VAR_db_name=$${DB_NAME:-chave_auth} \
-	TF_VAR_db_user=$${DB_USER:-chave} \
-	TF_VAR_db_password=$${DB_PASSWORD:-chave_secret} \
-	TF_VAR_ms_auth_port=$${MS_AUTH_PORT:-3001} \
-	terraform -chdir=$(TF_DIR) apply -auto-approve
+	@echo "[make] Provisionando recursos via Terraform (via Docker)..."
+	docker run --rm --network host \
+		-v $(PWD)/$(TF_DIR):/infra -w /infra \
+		-e TF_VAR_endpoint=http://localhost:4566 \
+		-e TF_VAR_db_name=$${DB_NAME:-chave_auth} \
+		-e TF_VAR_db_user=$${DB_USER:-chave} \
+		-e TF_VAR_db_password=$${DB_PASSWORD:-chave_secret} \
+		-e TF_VAR_ms_auth_port=$${MS_AUTH_PORT:-3001} \
+		hashicorp/terraform:latest apply -auto-approve
 
-# Sobe o Ministack, aguarda, provisiona via Terraform e depois sobe todos os serviços
-setup: .env tf-init
+# Sobe o Ministack, aguarda e sobe todos os serviços.
+# O infra-provisioner (container Terraform) roda automaticamente via docker compose
+# e só libera os demais serviços após o apply bem-sucedido.
+setup: .env
 	@echo "[make] Iniciando setup completo..."
 	$(COMPOSE) up -d ministack
 	@$(MAKE) wait-ministack
-	@$(MAKE) tf-apply
-	@echo "[make] Subindo todos os serviços..."
+	@echo "[make] Subindo todos os serviços (Terraform roda via infra-provisioner)..."
 	$(COMPOSE) up -d
 	@echo "[make] Setup concluído."
 

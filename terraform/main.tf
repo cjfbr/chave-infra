@@ -18,7 +18,6 @@ provider "aws" {
 
   endpoints {
     s3         = var.endpoint
-    rds        = var.endpoint
     apigateway = var.endpoint
     sts        = var.endpoint
   }
@@ -37,21 +36,6 @@ resource "aws_s3_bucket_versioning" "media" {
   }
 }
 
-# ─── RDS ──────────────────────────────────────────────────────────────────────
-
-resource "aws_db_instance" "auth" {
-  identifier          = "chave-auth-db"
-  engine              = "postgres"
-  engine_version      = "15.3"
-  instance_class      = "db.t3.micro"
-  username            = var.db_user
-  password            = var.db_password
-  db_name             = var.db_name
-  allocated_storage   = 20
-  multi_az            = false
-  publicly_accessible = false
-  skip_final_snapshot = true
-}
 
 # ─── API Gateway ──────────────────────────────────────────────────────────────
 

@@ -5,7 +5,7 @@ services:
     ports:
       - "4566:4566"
     environment:
-      - SERVICES=s3,rds,apigateway,sts
+      - SERVICES=s3,apigateway,sts
       - DEBUG=0
       - AWS_ACCESS_KEY_ID=test
       - AWS_SECRET_ACCESS_KEY=test
@@ -21,6 +21,23 @@ services:
       retries: 10
       start_period: 20s
 
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    environment:
+      - POSTGRES_USER=${DB_USER:-chave}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-chave_secret}
+      - POSTGRES_DB=${DB_NAME:-chave_auth}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-chave} -d ${DB_NAME:-chave_auth}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   infra-provisioner:
     image: hashicorp/terraform:latest
     container_name: infra-provisioner
@@ -33,7 +50,7 @@ services:
       - TF_VAR_db_user=${DB_USER:-chave}
       - TF_VAR_db_password=${DB_PASSWORD:-chave_secret}
       - TF_VAR_ms_auth_port=${MS_AUTH_PORT:-3001}
-    entrypoint: ["/bin/sh", "-c", "rm -f terraform.tfstate terraform.tfstate.backup && terraform init && terraform apply -auto-approve"]
+    entrypoint: ["/bin/sh", "-c", "terraform init && terraform apply -auto-approve"]
     depends_on:
       ministack:
         condition: service_healthy
@@ -53,12 +70,14 @@ services:
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
       - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}
       - AWS_ENDPOINT=http://ministack:4566
-      - DB_HOST=${DB_HOST}
-      - DB_PORT=${DB_PORT}
-      - DB_USER=${DB_USER}
-      - DB_PASSWORD=${DB_PASSWORD}
-      - DB_NAME=${DB_NAME}
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=${DB_USER:-chave}
+      - DB_PASSWORD=${DB_PASSWORD:-chave_secret}
+      - DB_NAME=${DB_NAME:-chave_auth}
     depends_on:
+      postgres:
+        condition: service_healthy
       infra-provisioner:
         condition: service_completed_successfully
     restart: unless-stopped
@@ -71,7 +90,6 @@ services:
     ports:
       - "${MFE_AUTH_PORT:-4001}:4001"
     environment:
-      - VITE_MS_AUTH_URL=http://localhost:3001
       - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
       - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}
@@ -104,3 +122,4 @@ services:
 
 volumes:
   ministack_data:
+  postgres_data:
