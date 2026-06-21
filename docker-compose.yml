@@ -99,6 +99,31 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  chave-ms-competency:
+    build:
+      context: ../competency
+      dockerfile: Dockerfile
+    container_name: chave-ms-competency
+    ports:
+      - "${COMPETENCY_PORT:-8080}:8080"
+    environment:
+      # Banco dedicado de competências (container postgres_competencia, porta interna 5432)
+      - DB_HOST_COMPETENCIA=postgres_competencia
+      - DB_PORT_COMPETENCIA=5432
+      - DB_USER_COMPETENCIA=${DB_USER_COMPETENCIA:-chave_competencia}
+      - DB_PASSWORD_COMPETENCIA=${DB_PASSWORD_COMPETENCIA:-chave_secret_competencia}
+      - DB_NAME_COMPETENCIA=${DB_NAME_COMPETENCIA:-chave_auth_competencia}
+      # Mesmo segredo do chave-ms-auth — necessário para validar o JWT
+      - JWT_SECRET=${JWT_SECRET}
+      # Origens liberadas por CORS (shell e MFE de competências)
+      - APP_CORS_ALLOWED_ORIGINS=http://localhost:${SHELL_PORT:-3000},http://127.0.0.1:${SHELL_PORT:-3000},http://localhost:${MFE_COMPETENCY_PORT:-4002},http://127.0.0.1:${MFE_COMPETENCY_PORT:-4002}
+      # Nomes de role com permissão de escrita
+      - APP_SECURITY_ADMIN_ROLES=${APP_SECURITY_ADMIN_ROLES:-admin,administrador}
+    depends_on:
+      postgres_competencia:
+        condition: service_healthy
+    restart: unless-stopped
+
   chave-mfe-auth:
     build:
       context: ../chave-mfe-auth
@@ -116,12 +141,30 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  chave-mfe-competency:
+    build:
+      context: ../chave-mfe-competency
+      dockerfile: Dockerfile
+    container_name: chave-mfe-competency
+    ports:
+      - "${MFE_COMPETENCY_PORT:-4002}:4002"
+    environment:
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}
+      - AWS_ENDPOINT=http://ministack:4566
+    depends_on:
+      infra-provisioner:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   chave-shell:
     build:
       context: ../chave-shell
       dockerfile: Dockerfile
       args:
         - MFE_AUTH_URL=http://localhost:4001/assets/remoteEntry.js
+        - MFE_COMPETENCY_URL=http://localhost:4002/assets/remoteEntry.js
     container_name: chave-shell
     ports:
       - "${SHELL_PORT:-3000}:3000"
@@ -134,6 +177,8 @@ services:
       infra-provisioner:
         condition: service_completed_successfully
       chave-mfe-auth:
+        condition: service_started
+      chave-mfe-competency:
         condition: service_started
     restart: unless-stopped
 
