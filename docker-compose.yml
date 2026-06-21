@@ -38,6 +38,23 @@ services:
       timeout: 5s
       retries: 10
 
+  postgres_competencia:
+    image: postgres:16-alpine
+    container_name: postgres_competencia
+    ports:
+      - "${DB_PORT_COMPETENCIA:-5433}:5432"
+    environment:
+      - POSTGRES_USER=${DB_USER_COMPETENCIA:-chave_competencia}
+      - POSTGRES_PASSWORD=${DB_PASSWORD_COMPETENCIA:-chave_secret_competencia}
+      - POSTGRES_DB=${DB_NAME_COMPETENCIA:-chave_auth_competencia}
+    volumes:
+      - postgres_data_competencia:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER_COMPETENCIA:-chave_competencia} -d ${DB_NAME_COMPETENCIA:-chave_auth_competencia}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   infra-provisioner:
     image: hashicorp/terraform:latest
     container_name: infra-provisioner
@@ -123,3 +140,4 @@ services:
 volumes:
   ministack_data:
   postgres_data:
+  postgres_data_competencia:
